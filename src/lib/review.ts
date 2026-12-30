@@ -150,7 +150,7 @@ export async function analyzeGame(engines: Engine[], moves: Move[], onProgress: 
   const again = [...new Set(suspect)]
   await Promise.all(
     engines.map(async (engine) => {
-      for (let i = again.pop(); i !== undefined && !cancelled(); i = again.pop()) evals[i] = await engine.search(fens[i], { multipv: 2, depth: depth + 4 })
+      for (let i = again.pop(); i !== undefined && !cancelled(); i = again.pop()) evals[i] = await engine.search(fens[i], { multipv: 2, depth: depth + 4, movetime: 2500 })
     }),
   )
   if (cancelled()) return null
@@ -163,7 +163,7 @@ export async function analyzeGame(engines: Engine[], moves: Move[], onProgress: 
     const reply = evals[i + 1][0]
     const { uci, score, loss, sacrifice, key } = grade(moves, i, lines, reply, previousLoss)
     previousLoss = loss
-    if (key === 'good' || key === 'inaccuracy') tricky.push({ i, score })
+    if (key === 'excellent' || key === 'good' || key === 'inaccuracy') tricky.push({ i, score })
     const bestSan = sanOf(m.before, lines[0].move)
     const white = m.color === 'w' ? 1 : -1
     out.push({
@@ -184,7 +184,7 @@ export async function analyzeGame(engines: Engine[], moves: Move[], onProgress: 
       text: explain(m, key, bestSan, reply, sacrifice),
     })
   }
-  // A second pass: Good moves and inaccuracies with a tempting reply that backfires.
+  // A second pass: sound but not-best moves (and small inaccuracies) with a tempting reply that backfires.
   await Promise.all(
     engines.map(async (engine) => {
       for (let t = tricky.pop(); t && !cancelled(); t = tricky.pop()) {

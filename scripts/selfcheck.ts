@@ -77,4 +77,13 @@ assert.equal(offers('4k3/8/2p5/3N4/8/8/8/4K3 w - - 0 1', 'e1d2'), false)
 assert.equal(offers('4k3/8/2p5/8/8/2N5/8/4K3 w - - 0 1', 'c3d5'), true)
 // A promotion is never a sacrifice.
 assert.equal(offers('1r2k3/P7/8/8/8/8/8/4K3 w - - 0 1', 'a7a8q'), false)
+const { toPuzzle, answer, stormBonus } = await import('../src/lib/puzzles.ts')
+const mate = toPuzzle({ game: { pgn: 'f3 e5 g4' }, puzzle: { id: 'x', rating: 500, solution: ['d8h4'] } })
+assert.equal(mate.fen.split(' ')[1], 'b')
+assert.deepEqual(mate.last, ['g2', 'g4'])
+assert.equal(answer(mate.fen, 'd8h4', 'd8', 'h4'), 'd8h4')
+assert.equal(answer(mate.fen, 'd8h4', 'b8', 'c6'), null)
+// Any mate counts, even if it is not the listed one.
+assert.equal(answer(mate.fen, 'b8c6', 'd8', 'h4'), 'd8h4')
+assert.deepEqual([4, 5, 12, 20, 30, 35, 40].map(stormBonus), [0, 3, 5, 7, 10, 0, 10])
 console.log('All checks passed.')

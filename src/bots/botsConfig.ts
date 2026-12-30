@@ -2,6 +2,7 @@
 import { Chess, type Move, type Square } from 'chess.js'
 import type { Engine, Line } from '../hooks/useStockfishWorker.ts'
 import { after, hanging, isSacrifice, material, tryMove, uciOf, VALUE } from '../lib/chess.ts'
+import { winPct } from '../lib/review.ts'
 import { findTrap } from '../lib/trap.ts'
 
 export type Category = 'tactical' | 'chaos' | 'eval'
@@ -96,23 +97,37 @@ async function lastRank(c: BotContext) {
 }
 
 async function trickyfish(c: BotContext): Promise<BotMove> {
-  const lines = await c.engine.search(c.fen, { multipv: 10, movetime: 500 })
-  const baits = lines.filter((l) => {
-    const loss = lines[0].score - l.score
-    return loss >= 25 && loss <= 150 && l.score > -200
-  })
-  let found: BotMove | null = null
-  for (const bait of baits.slice(0, 5)) {
-    const trap = await findTrap(c.engine, c.fen, bait.move, bait.score)
-    if (trap && trap.swing > (found?.trap?.swing ?? 0))
-      found = {
-        uci: bait.move,
-        note: `Bait set: if you play ${trap.san}, the eval swings ${(trap.swing / 100).toFixed(1)} my way.`,
-        trap: { reply: trap.reply, swing: trap.swing },
-        candidates: lines,
-      }
+  const lines = await c.engine.search(c.fen, { multipv: 12, depth: 14, movetime: 3000 })
+  const loss = (l: Line) => winPct(lines[0].score) - winPct(l.score)
+  // Never worse than a small inaccuracy.
+  const sound = lines.filter((l) => loss(l) <= 7 && l.score > -250)
+  const traps: { line: Line; trap: NonNullable<Awaited<ReturnType<typeof findTrap>>> }[] = []
+  for (const line of sound) {
+    const trap = await findTrap(c.engine, c.fen, line.move, line.score)
+    if (trap) traps.push({ line, trap })
   }
-  return found ?? { uci: lines[0].move, note: 'No trap available, so: best move.', candidates: lines }
+  // A trap on a quieter move beats one on the obvious best move; then the biggest swing.
+  traps.sort((a, b) => Number(a.line === lines[0]) - Number(b.line === lines[0]) || b.trap.swing - a.trap.swing)
+  if (traps.length) {
+    const { line, trap } = traps[0]
+    return {
+      uci: line.move,
+      note: `Bait set: if you play ${trap.san}, the eval swings ${(trap.swing / 100).toFixed(1)} my way.`,
+      trap: { reply: trap.reply, swing: trap.swing },
+      candidates: lines,
+    }
+  }
+  // No trap: give the opponent the position where the right reply stands out from the rest the most.
+  let hardest = { line: lines[0], gap: 0 }
+  for (const line of sound.slice(0, 5)) {
+    const pos = after(c.fen, line.move)!
+    if (pos.isGameOver()) continue
+    const replies = await c.engine.search(pos.fen(), { multipv: 3, depth: 10 })
+    if (replies.length < 2) continue
+    const gap = winPct(replies[0].score) - winPct(replies[replies.length - 1].score) - loss(line)
+    if (gap > hardest.gap) hardest = { line, gap }
+  }
+  return { uci: hardest.line.move, note: 'No trap here, so: the position where your reply is hardest to find.', candidates: lines }
 }
 
 async function premovefish(c: BotContext): Promise<BotMove> {
@@ -133,10 +148,43 @@ async function premovefish(c: BotContext): Promise<BotMove> {
   return chosen
 }
 
+/** The best sacrifice here that Game Review would accept as Brilliant, checking every legal one. */
+async function soundSacrifice(c: BotContext, fen: string, bestScore: number) {
+  let found: { uci: string; score: number } | null = null
+  for (const m of new Chess(fen).moves({ verbose: true })) {
+    if (m.san.includes('#') || !isSacrifice(fen, uciOf(m))) continue
+    const [reply] = await c.engine.search(m.after, { multipv: 1, depth: 10 })
+    if (!reply) continue
+    const score = -reply.score
+    if (winPct(bestScore) - winPct(score) <= 2 && winPct(score) >= 45 && score > (found?.score ?? -Infinity)) found = { uci: uciOf(m), score }
+  }
+  return found
+}
+
 async function brilliantfish(c: BotContext): Promise<BotMove> {
-  const lines = await c.engine.search(c.fen, { multipv: 10, movetime: 800 })
-  const brilliant = lines.find((l) => l.score >= -30 && lines[0].score - l.score <= 80 && isSacrifice(c.fen, l.move))
-  if (brilliant) return { uci: brilliant.move, note: 'A sound sacrifice: !!', candidates: lines }
+  const lines = await c.engine.search(c.fen, { multipv: 8, depth: 13 })
+  // Mate comes first.
+  if (lines[0].mate && lines[0].mate > 0) return { uci: lines[0].move, note: `Mate in ${lines[0].mate}.`, candidates: lines }
+  const now = await soundSacrifice(c, c.fen, lines[0].score)
+  if (now) return { uci: now.uci, note: 'A sound sacrifice: !!', candidates: lines }
+  // Nothing yet: among decent moves, take the one most likely to allow a sacrifice next turn,
+  // judged over the three replies the opponent is likeliest to choose.
+  let setup: { uci: string; chances: number } | null = null
+  try {
+  for (const line of lines.filter((l) => winPct(lines[0].score) - winPct(l.score) <= 6).slice(0, 3)) {
+    const pos = after(c.fen, line.move)!
+    if (pos.isGameOver()) continue
+    let chances = 0
+    for (const [i, reply] of (await c.engine.search(pos.fen(), { multipv: 2, depth: 8 })).entries()) {
+      const next = after(pos.fen(), reply.move)!
+      if (await soundSacrifice(c, next.fen(), -reply.score)) chances += 2 - i
+    }
+    if (chances > (setup?.chances ?? 0)) setup = { uci: line.move, chances }
+  }
+  } catch {
+    setup = null
+  }
+  if (setup) return { uci: setup.uci, note: 'Setting up a sacrifice.', candidates: lines }
   const only = lines.length > 1 && lines[0].score - lines[1].score >= 150
   return { uci: lines[0].move, note: only ? 'Only move that holds.' : 'No brilliancy here yet.', candidates: lines }
 }
@@ -183,7 +231,7 @@ async function scaredfish(c: BotContext): Promise<BotMove> {
 export const BOTS: Bot[] = [
   {
     id: 'trickyfish', name: 'Trickyfish', emoji: '🎣', color: '#7c3aed', category: 'tactical', level: 'Hard', headliner: true,
-    gimmick: 'Plays slightly worse moves that punish your greedy reply.',
+    gimmick: 'Plays slightly worse moves that punish your natural reply.',
     beat: 'When a capture looks free, find their follow-up before taking it.',
     pick: trickyfish,
   },

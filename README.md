@@ -9,6 +9,7 @@ The first Game Review downloads the Kokoro voice model (about 90 MB on CPU, abou
 Bots are fan recreations of [iwantcheckmate](https://www.youtube.com/@iwantcheckmate)'s ideas. Ratings, accuracy and move classes are estimates, not chess.com's.
 
 ## Features
+- Puzzle Rush (3 min, 5 min, Survival) and Lichess-style Storm and Streak.
 - Bots, Fish vs. Fish, Game Review with a voice coach and a Tricky move label.
 - Brilliant Move Finder for public Chess.com and Lichess games.
 - Play real people through your own Lichess account (Rapid and Classical). Analysis is locked while a game is live.

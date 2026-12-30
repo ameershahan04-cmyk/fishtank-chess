@@ -1,6 +1,7 @@
-import { Bot, Globe, SearchCheck, Sparkles, Volume2, VolumeX } from 'lucide-react'
+import { Bot, Globe, Puzzle, SearchCheck, Sparkles, Volume2, VolumeX } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Finder } from './components/Finder.tsx'
+import { Puzzles } from './components/Puzzles.tsx'
 import { Lichess } from './components/Lichess.tsx'
 import { Game, type Players } from './components/Game.tsx'
 import { Lobby, type Side } from './components/Lobby.tsx'
@@ -8,7 +9,7 @@ import { Review } from './components/Review.tsx'
 import { finishSignIn } from './lib/lichess.ts'
 import { isMuted, play, setMuted } from './lib/sound.ts'
 
-type Screen = { at: 'lobby' } | { at: 'game' } | { at: 'lichess' } | { at: 'finder' } | { at: 'review'; pgn: string; ply?: number }
+type Screen = { at: 'lobby' } | { at: 'game' } | { at: 'lichess' } | { at: 'finder' } | { at: 'puzzles' } | { at: 'review'; pgn: string; ply?: number }
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>({ at: 'lobby' })
@@ -50,6 +51,7 @@ export default function App() {
         <h1 className="px-2 py-1 text-xl font-black text-white lg:mb-3">🐟 Fish<span className="text-[#81b64c]">Tank</span></h1>
         {nav('Play Bots', <Bot size={20} className="text-[#81b64c]" />, screen.at === 'lobby', () => setScreen({ at: 'lobby' }))}
         {game && nav('My Game', <span aria-hidden>♟</span>, screen.at === 'game', () => setScreen({ at: 'game' }))}
+        {nav('Puzzles', <Puzzle size={20} className="text-[#e58f2a]" />, screen.at === 'puzzles', () => setScreen({ at: 'puzzles' }))}
         {nav('Play Lichess', <Globe size={20} />, screen.at === 'lichess', () => setScreen({ at: 'lichess' }))}
         {nav('Brilliant Finder', <Sparkles size={20} className="text-[#1baca6]" />, screen.at === 'finder', () => (setFinderOpened(true), setScreen({ at: 'finder' })))}
         {nav('Game Review', <SearchCheck size={20} className="text-[#f7c631]" />, screen.at === 'review', () => setScreen({ at: 'review', pgn: '' }))}
@@ -70,6 +72,7 @@ export default function App() {
           <Game key={game.key} players={game.players} active={screen.at === 'game'} onReview={(pgn) => setScreen({ at: 'review', pgn })} />
         </div>
       )}
+      {screen.at === 'puzzles' && <Puzzles />}
       {screen.at === 'lichess' && <Lichess onLive={setLive} onReview={(pgn) => setScreen({ at: 'review', pgn })} />}
       {/* Stays mounted once opened, so a scan and its results survive opening a game. */}
       {finderOpened && !live && (

@@ -50,7 +50,7 @@ export class Engine {
     abort()
   }
 
-  private run(fen: string, { multipv = 10, depth, movetime = 300 }: SearchOptions) {
+  private run(fen: string, { multipv = 10, depth, movetime }: SearchOptions) {
     return new Promise<Line[]>((resolve, reject) => {
       if (!this.io) {
         this.io = this.spawn(
@@ -81,7 +81,8 @@ export class Engine {
       }
       this.io.post(`setoption name MultiPV value ${multipv}`)
       this.io.post(`position fen ${fen}`)
-      this.io.post(depth ? `go depth ${depth}` : `go movetime ${movetime}`)
+      // A depth search is time-capped too, so a hard position cannot run into the watchdog above.
+      this.io.post(depth ? `go depth ${depth} movetime ${movetime ?? 10000}` : `go movetime ${movetime ?? 300}`)
     })
   }
 }

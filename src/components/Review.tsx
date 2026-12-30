@@ -4,6 +4,7 @@ import type { Arrow } from 'react-chessboard'
 import { useStockfishPool, useStockfishWorker } from '../hooks/useStockfishWorker.ts'
 import { useKokoroVoice, VOICES } from '../hooks/useKokoroVoice.ts'
 import { after, fromUci } from '../lib/chess.ts'
+import { fetchGames, username, type FoundGame, type Site } from '../lib/finder.ts'
 import { analyzeGame, CLASSES, estimateRating, gameAccuracy, parsePgn, retryLoss, spoken, winPct, type ClassKey, type Reviewed } from '../lib/review.ts'
 import { play, playMove } from '../lib/sound.ts'
 import { Board, EvalBar } from './Board.tsx'
@@ -40,6 +41,23 @@ export function Review({ initialPgn, initialPly = 0 }: { initialPgn: string; ini
   const [rate, setRate] = useState(1)
   const [flipped, setFlipped] = useState(false)
   const run = useRef(0)
+  const [site, setSite] = useState<Site>('chesscom')
+  const [user, setUser] = useState('')
+  const [recent, setRecent] = useState<FoundGame[]>([])
+  const [loading, setLoading] = useState('')
+
+  async function loadGames(e: React.FormEvent) {
+    e.preventDefault()
+    setRecent([])
+    setLoading('Fetching games…')
+    try {
+      const games = await fetchGames(site, username(user), 1, AbortSignal.timeout(30000))
+      setRecent(games.slice(0, 20))
+      setLoading(games.length ? '' : 'No games in the last month.')
+    } catch (err) {
+      setLoading(err instanceof Error ? err.message : String(err))
+    }
+  }
 
   const start = useCallback(
     async (text: string) => {
@@ -174,6 +192,28 @@ export function Review({ initialPgn, initialPly = 0 }: { initialPgn: string; ini
       {error && <p role="alert" className="text-sm text-[#ff6b6b]">{error}</p>}
     </form>
   )
+  const importer = (
+    <div className="tile flex flex-col gap-2">
+      <form className="flex flex-wrap gap-2" onSubmit={loadGames}>
+        <select aria-label="Site" value={site} onChange={(e) => setSite(e.target.value as Site)}>
+          <option value="chesscom">Chess.com</option>
+          <option value="lichess">Lichess</option>
+        </select>
+        <input aria-label="Username" placeholder="Username" value={user} onChange={(e) => setUser(e.target.value)} className="min-w-0 flex-1 rounded-md border border-[#4a4845] bg-[#262522] px-2" />
+        <button className="btn" disabled={!user.trim()}>Load games</button>
+      </form>
+      {loading && <p role="status" className="text-sm">{loading}</p>}
+      <ul className="max-h-56 overflow-y-auto">
+        {recent.map((g) => (
+          <li key={g.url}>
+            <button className="w-full rounded px-2 py-1 text-left text-sm hover:bg-[#3c3a37]" onClick={() => (setPgn(g.pgn), void start(g.pgn))}>
+              {g.white} vs {g.black} <span className="text-[#989795]">{new Date(g.date).toLocaleDateString()}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
   const title = <PanelTitle><SearchCheck size={22} className="text-[#f7c631]" /> Game Review</PanelTitle>
 
   if (!moves)
@@ -184,7 +224,10 @@ export function Review({ initialPgn, initialPly = 0 }: { initialPgn: string; ini
         board={<Board fen={START} orientation="white" />}
       >
         {title}
-        <div className="p-3">{form}</div>
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
+          {importer}
+          {form}
+        </div>
       </Stage>
     )
 
@@ -279,6 +322,7 @@ export function Review({ initialPgn, initialPly = 0 }: { initialPgn: string; ini
               <button className="btn flex-1" disabled={followFens.length < 2} onClick={() => setView({ mode: 'follow', step: 0 })}>Follow-Up</button>
             )}
             {BAD.includes(move.key) && <button className="btn flex-1" onClick={() => setView({ mode: 'retry' })}>↻ Retry</button>}
+            <button className="btn flex-1" disabled={!moves.slice(index).some((m) => KEY_MOMENTS.includes(m.key))} onClick={() => go(moves.findIndex((m, i) => i >= index && KEY_MOMENTS.includes(m.key)) + 1)}>Key moment</button>
             {view.mode !== 'move' && <button className="btn flex-1" onClick={() => setView({ mode: 'move' })}>Back</button>}
           </div>
         )}
@@ -372,6 +416,7 @@ export function Review({ initialPgn, initialPly = 0 }: { initialPgn: string; ini
             <progress className="w-full accent-[#81b64c]" max={100} value={voice.progress} aria-label="Voice model download" />
           </div>
         )}
+        {!move && importer}
         {!move && form}
       </div>
 
