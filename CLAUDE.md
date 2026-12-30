@@ -22,3 +22,6 @@ Local web app: play or watch gimmick Stockfish bots, then review games with a sp
 - **Kokoro:** `vite.config.ts` aliases `kokoro-js` to its web build and excludes it from dependency pre-bundling.
 - Bots may mutate their `BotState`; the caller passes a copy and keeps it only if the move is played.
 - Imports of local TS files keep the `.ts`/`.tsx` extension so `npm test` runs under plain Node.
+- **Lichess:** no engine UI may be reachable while a Lichess game is live (`live` in `App.tsx`). Board API seeks are Rapid or slower.
+- Tricky moves and Trickyfish share `findTrap` (`src/lib/trap.ts`); Game Review and the Brilliant Finder share `grade` (`src/lib/review.ts`).
+- Site: https://ameershahan04-cmyk.github.io/fishtank-chess/ serves the `gh-pages` branch, which holds the contents of `dist/`. Pushing `main` does not redeploy.
