@@ -1,0 +1,83 @@
+import { Bot, Globe, SearchCheck, Sparkles, Volume2, VolumeX } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Finder } from './components/Finder.tsx'
+import { Lichess } from './components/Lichess.tsx'
+import { Game, type Players } from './components/Game.tsx'
+import { Lobby, type Side } from './components/Lobby.tsx'
+import { Review } from './components/Review.tsx'
+import { finishSignIn } from './lib/lichess.ts'
+import { isMuted, play, setMuted } from './lib/sound.ts'
+
+type Screen = { at: 'lobby' } | { at: 'game' } | { at: 'lichess' } | { at: 'finder' } | { at: 'review'; pgn: string; ply?: number }
+
+export default function App() {
+  const [screen, setScreen] = useState<Screen>({ at: 'lobby' })
+  // Kept so returning from a review does not lose the game.
+  const [game, setGame] = useState<{ players: Players; key: number } | null>(null)
+  const [muted, setMute] = useState(isMuted)
+  // A live Lichess game locks every screen with an engine on it.
+  const [live, setLive] = useState(false)
+  const [finderOpened, setFinderOpened] = useState(false)
+
+  useEffect(() => {
+    void finishSignIn().then((redirected) => redirected && setScreen({ at: 'lichess' }))
+  }, [])
+
+  const startGame = (players: Players) => {
+    setGame({ players, key: Date.now() })
+    setScreen({ at: 'game' })
+    play('start')
+  }
+  const playBot = (bot: string, side: Side) => {
+    const color = side === 'random' ? (Math.random() < 0.5 ? 'white' : 'black') : side
+    startGame(color === 'white' ? { w: null, b: bot } : { w: bot, b: null })
+  }
+
+  const nav = (label: string, icon: React.ReactNode, active: boolean, onClick: () => void) => (
+    <button
+      aria-current={active ? 'page' : undefined}
+      disabled={live && !active}
+      onClick={onClick}
+      className={`flex items-center gap-2 rounded-md px-3 py-2 text-sm font-bold hover:bg-[#3c3a37] hover:text-white ${active ? 'bg-[#3c3a37] text-white' : ''}`}
+    >
+      {icon} {label}
+    </button>
+  )
+
+  return (
+    <div className="flex min-h-dvh flex-col lg:flex-row">
+      <nav className="flex shrink-0 flex-wrap gap-1 bg-[#262522] p-2 lg:w-40 lg:flex-col">
+        <h1 className="px-2 py-1 text-xl font-black text-white lg:mb-3">🐟 Fish<span className="text-[#81b64c]">Tank</span></h1>
+        {nav('Play Bots', <Bot size={20} className="text-[#81b64c]" />, screen.at === 'lobby', () => setScreen({ at: 'lobby' }))}
+        {game && nav('My Game', <span aria-hidden>♟</span>, screen.at === 'game', () => setScreen({ at: 'game' }))}
+        {nav('Play Lichess', <Globe size={20} />, screen.at === 'lichess', () => setScreen({ at: 'lichess' }))}
+        {nav('Brilliant Finder', <Sparkles size={20} className="text-[#1baca6]" />, screen.at === 'finder', () => (setFinderOpened(true), setScreen({ at: 'finder' })))}
+        {nav('Game Review', <SearchCheck size={20} className="text-[#f7c631]" />, screen.at === 'review', () => setScreen({ at: 'review', pgn: '' }))}
+        <button
+          className="ml-auto flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-[#3c3a37] lg:mt-auto lg:ml-0"
+          aria-pressed={muted}
+          onClick={() => {
+            setMuted(!muted)
+            setMute(!muted)
+          }}
+        >
+          {muted ? <VolumeX size={18} /> : <Volume2 size={18} />} {muted ? 'Sound off' : 'Sound on'}
+        </button>
+      </nav>
+      {screen.at === 'lobby' && <Lobby onPlay={playBot} onArena={(w, b) => startGame({ w, b })} />}
+      {game && !live && (
+        <div hidden={screen.at !== 'game'} className={screen.at === 'game' ? 'flex min-w-0 flex-1' : ''}>
+          <Game key={game.key} players={game.players} active={screen.at === 'game'} onReview={(pgn) => setScreen({ at: 'review', pgn })} />
+        </div>
+      )}
+      {screen.at === 'lichess' && <Lichess onLive={setLive} onReview={(pgn) => setScreen({ at: 'review', pgn })} />}
+      {/* Stays mounted once opened, so a scan and its results survive opening a game. */}
+      {finderOpened && !live && (
+        <div hidden={screen.at !== 'finder'} className={screen.at === 'finder' ? 'flex min-w-0 flex-1' : ''}>
+          <Finder onOpen={(pgn, ply) => setScreen({ at: 'review', pgn, ply })} />
+        </div>
+      )}
+      {screen.at === 'review' && <Review initialPgn={screen.pgn} initialPly={screen.ply} />}
+    </div>
+  )
+}

@@ -1,0 +1,9 @@
+@import "tailwindcss";
+
+body { @apply bg-[#302e2b] text-[#d8d7d5] antialiased; font-family: -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
+button, select { @apply cursor-pointer disabled:cursor-default disabled:opacity-40; }
+.btn { @apply inline-flex items-center justify-center gap-1.5 rounded-md bg-[#3c3a37] px-3 py-2 text-sm font-bold text-[#e4e3e1] hover:enabled:bg-[#484644] hover:enabled:text-white; box-shadow: inset 0 -2px 0 rgb(0 0 0 / 0.25); }
+.btn-primary { @apply bg-[#81b64c] text-white hover:enabled:bg-[#95bb4a]; box-shadow: inset 0 -3px 0 #45753c; text-shadow: 0 1px 1px rgb(0 0 0 / 0.3); }
+.btn-big { @apply w-full rounded-lg py-3.5 text-xl font-extrabold; }
+.tile { @apply rounded-md bg-[#21201d] p-3; }
+select, textarea { @apply rounded-md border border-[#4a4845] bg-[#21201d] px-2 py-1.5 text-sm; }
