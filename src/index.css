@@ -7,3 +7,12 @@ button, select { @apply cursor-pointer disabled:cursor-default disabled:opacity-
 .btn-big { @apply w-full rounded-lg py-3.5 text-xl font-extrabold; }
 .tile { @apply rounded-md bg-[#21201d] p-3; }
 select, textarea { @apply rounded-md border border-[#4a4845] bg-[#21201d] px-2 py-1.5 text-sm; }
+
+/* Polish: clickable cards lift, buttons respond, keyboard focus is visible. */
+.card { transition: transform 0.12s, box-shadow 0.12s, filter 0.12s; }
+.card:hover { transform: translateY(-2px); filter: brightness(1.15); box-shadow: 0 6px 14px rgb(0 0 0 / 0.35); }
+.btn { transition: filter 0.12s, transform 0.08s; }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+:focus-visible { outline: 2px solid #81b64c; outline-offset: 2px; }
+::-webkit-scrollbar { width: 8px; height: 6px; }
+::-webkit-scrollbar-thumb { background: #4b4945; border-radius: 4px; }

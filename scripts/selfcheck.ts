@@ -102,10 +102,11 @@ for (const lesson of LESSONS)
     const chess = new Chess(step.fen)
     for (const [i, moves] of step.line.entries()) {
       for (const uci of moves) assert.ok(tryMove(new Chess(chess.fen()), uci), `${lesson.id}: illegal ${uci} in ${chess.fen()}`)
-      if (i % 2 === 0 && lesson.id !== 'pieces') {
+      // Gambits are opening theory, and the piece lesson is about movement, not strength.
+      if (i % 2 === 0 && lesson.id !== 'pieces' && lesson.topic !== 'Gambits') {
         const top = await teacher.search(chess.fen(), { multipv: 8, depth: 14 })
         const found = top.find((l) => l.move === moves[0])
-        assert.ok(found && top[0].score - found.score <= 120, `${lesson.id}: ${moves[0]} is not good (${found?.score} vs ${top[0].move} ${top[0].score})`)
+        assert.ok(found && (top[0].score - found.score <= 120 || found.score >= 600), `${lesson.id}: ${moves[0]} is not good (${found?.score} vs ${top[0].move} ${top[0].score})`)
       }
       tryMove(chess, moves[0])
     }

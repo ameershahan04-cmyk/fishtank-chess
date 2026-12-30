@@ -45,7 +45,7 @@ export default function App() {
       disabled={(live || locked) && !active}
       title={locked ? 'Finish or resign your game first' : undefined}
       onClick={onClick}
-      className={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-3 py-2 text-sm font-bold hover:bg-[#3c3a37] hover:text-white ${active ? 'bg-[#3c3a37] text-white' : ''}`}
+      className={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-3 py-2 text-sm font-bold transition-colors aria-[current=page]:shadow-[inset_0_-3px_0_#81b64c] lg:aria-[current=page]:shadow-[inset_3px_0_0_#81b64c] hover:bg-[#3c3a37] hover:text-white ${active ? 'bg-[#3c3a37] text-white' : ''}`}
     >
       {icon} {label}
     </button>
