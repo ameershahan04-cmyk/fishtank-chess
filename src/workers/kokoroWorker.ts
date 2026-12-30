@@ -27,24 +27,26 @@ const ready = load().then(
 )
 
 type Voice = NonNullable<NonNullable<Parameters<KokoroTTS['generate']>[1]>['voice']>
-type Job = { id: number; text: string; voice: Voice; speed: number }
-let pending: Job | null = null
+type Job = { key: string; text: string; voice: Voice; speed: number }
+let urgent: Job | null = null
+let upcoming: Job[] = []
 let busy = false
 
-// Only the newest request matters: stepping quickly through moves must not queue up old commentary.
-self.onmessage = async ({ data }: MessageEvent<Job>) => {
-  pending = data
+// The line on screen goes first (only the newest one), then lines for the moves coming up.
+self.onmessage = async ({ data }: MessageEvent<{ now?: Job; next?: Job[] }>) => {
+  if (data.now) urgent = data.now
+  if (data.next) upcoming = data.next
   if (busy) return
   busy = true
   await ready
-  while (pending) {
-    const job: Job = pending
-    pending = null
+  while (urgent || upcoming.length) {
+    const job: Job = urgent ?? upcoming.shift()!
+    if (urgent) urgent = null
     try {
       const audio = await tts.generate(job.text, { voice: job.voice, speed: job.speed })
-      self.postMessage({ type: 'audio', id: job.id, blob: audio.toBlob() })
+      self.postMessage({ type: 'audio', key: job.key, blob: audio.toBlob() })
     } catch (e) {
-      self.postMessage({ type: 'failed', id: job.id, message: String(e) })
+      self.postMessage({ type: 'failed', key: job.key, message: String(e) })
     }
   }
   busy = false

@@ -4,6 +4,13 @@ import { Chessboard, type Arrow } from 'react-chessboard'
 import type { ClassKey } from '../lib/review.ts'
 import { ClassIcon } from './ui.tsx'
 
+export const THEMES: Record<string, [string, string]> = {
+  Green: ['#739552', '#ebecd0'],
+  Brown: ['#b58863', '#f0d9b5'],
+  Blue: ['#5d7ea8', '#dee3e6'],
+  Purple: ['#7d5a9e', '#e8e0ef'],
+}
+
 export type Badge = { square: string; kind: ClassKey }
 
 type Props = {
@@ -22,6 +29,7 @@ export function Board({ fen, orientation, arrows = [], squares = {}, badge, mova
   const [picked, setPicked] = useState<{ fen: string; square: string } | null>(null)
   const selected = picked?.fen === fen ? picked.square : null
   const chess = new Chess(fen)
+  const [dark, light] = THEMES[localStorage.getItem('board-theme') ?? ''] ?? THEMES.Green
   const mine = (sq: string) => !!movable && chess.get(sq as Square)?.color === movable
   const targets = selected && chess.turn() === movable ? chess.moves({ square: selected as Square, verbose: true }) : []
 
@@ -50,15 +58,19 @@ export function Board({ fen, orientation, arrows = [], squares = {}, badge, mova
   }
 
   return (
-    <div className="relative aspect-square w-full" onContextMenu={onCancel}>
+    <div
+      // Dragging a piece must not scroll the page on a phone.
+      className="relative aspect-square w-full touch-none select-none"
+      onContextMenu={(e) => (e.preventDefault(), onCancel?.())}
+    >
       <Chessboard
         options={{
           position: fen,
           boardOrientation: orientation,
           arrows,
           squareStyles: styles,
-          darkSquareStyle: { backgroundColor: '#739552' },
-          lightSquareStyle: { backgroundColor: '#ebecd0' },
+          darkSquareStyle: { backgroundColor: dark },
+          lightSquareStyle: { backgroundColor: light },
           canDragPiece: ({ square }) => !!square && mine(square),
           onPieceDrop: ({ sourceSquare, targetSquare }) => {
             if (targetSquare) attempt(sourceSquare, targetSquare)
@@ -67,6 +79,7 @@ export function Board({ fen, orientation, arrows = [], squares = {}, badge, mova
           },
           onSquareClick: ({ square }) => {
             if (selected && !mine(square)) attempt(selected, square)
+            else if (!selected && !chess.get(square as Square)) onCancel?.()
             else setPicked(mine(square) && square !== selected ? { fen, square } : null)
           },
         }}

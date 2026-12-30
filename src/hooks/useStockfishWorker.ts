@@ -104,7 +104,7 @@ export function useStockfishWorker() {
 /** One engine per spare core, so a review can search many positions at once. */
 export function useStockfishPool() {
   const [pool] = useState(() =>
-    Array.from({ length: Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 4) - 1)) }, () => new Engine(spawnWorker)),
+    Array.from({ length: Math.max(1, Math.min(matchMedia('(pointer: coarse)').matches ? 2 : 8, (navigator.hardwareConcurrency || 4) - 1)) }, () => new Engine(spawnWorker)),
   )
   useEffect(() => () => pool.forEach((e) => e.kill()), [pool])
   return pool

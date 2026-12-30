@@ -20,21 +20,45 @@ function fallback({ text, speed }: Request) {
   speechSynthesis.speak(u)
 }
 
+const keyOf = (r: Request) => `${r.voice} ${r.speed} ${r.text}`
+/** How long to wait for Kokoro before the browser voice reads the line instead. */
+const PATIENCE = 2000
+
 export function useKokoroVoice() {
   const [status, setStatus] = useState<VoiceStatus>('loading')
   const [progress, setProgress] = useState(0)
   const worker = useRef<Worker | null>(null)
   const audio = useRef<HTMLAudioElement | null>(null)
-  const latest = useRef<{ id: number; req?: Request }>({ id: 0 })
+  const made = useRef(new Map<string, Blob>())
+  /** The line waiting to be heard. */
+  const wanted = useRef<Request | null>(null)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const isReady = useRef(false)
 
   const stop = useCallback(() => {
-    latest.current.id++
+    wanted.current = null
+    clearTimeout(timer.current)
     audio.current?.pause()
     window.speechSynthesis?.cancel()
   }, [])
 
+  /** Reads the wanted line with whatever is available, once. */
+  const say = useCallback((blob?: Blob) => {
+    const req = wanted.current
+    if (!req) return
+    wanted.current = null
+    clearTimeout(timer.current)
+    if (!blob) return fallback(req)
+    const url = URL.createObjectURL(blob)
+    audio.current = new Audio(url)
+    audio.current.onended = () => URL.revokeObjectURL(url)
+    // Some browsers refuse to start audio this long after a click.
+    audio.current.play().catch(() => fallback(req))
+  }, [])
+
   useEffect(() => {
+    // Phones use their built-in voice: the Kokoro model is too big for mobile data and memory.
+    if (matchMedia('(pointer: coarse)').matches) return setStatus('error')
     const w = new Worker(new URL('../workers/kokoroWorker.ts', import.meta.url), { type: 'module' })
     worker.current = w
     isReady.current = false
@@ -43,30 +67,33 @@ export function useKokoroVoice() {
       if (data.type === 'progress') setProgress(Math.round(data.value))
       if (data.type === 'ready') (isReady.current = true), setStatus('ready')
       if (data.type === 'error') console.warn(data.message), setStatus('error')
-      if (data.id !== latest.current.id) return
-      if (data.type === 'failed') fallback(latest.current.req!)
-      if (data.type === 'audio') {
-        const url = URL.createObjectURL(data.blob)
-        audio.current = new Audio(url)
-        audio.current.onended = () => URL.revokeObjectURL(url)
-        audio.current.play().catch(() => {})
-      }
+      if (data.type === 'audio') made.current.set(data.key, data.blob)
+      if (wanted.current && data.key === keyOf(wanted.current)) say(data.blob)
     }
     return () => {
       stop()
       w.terminate()
     }
-  }, [stop])
+  }, [stop, say])
 
   const speak = useCallback(
     (req: Request) => {
       stop()
-      latest.current.req = req
-      if (isReady.current) worker.current?.postMessage({ id: latest.current.id, ...req })
-      else fallback(req)
+      wanted.current = req
+      const key = keyOf(req)
+      const ready = made.current.get(key)
+      if (ready || !isReady.current) return say(ready)
+      worker.current?.postMessage({ now: { key, ...req } })
+      timer.current = setTimeout(say, PATIENCE)
     },
-    [stop],
+    [stop, say],
   )
 
-  return { status, progress, speak, stop }
+  /** Generates lines ahead of time, so they play the moment they are needed. */
+  const prepare = useCallback((reqs: Request[]) => {
+    if (!isReady.current) return
+    worker.current?.postMessage({ next: reqs.map((r) => ({ key: keyOf(r), ...r })).filter((r) => !made.current.has(r.key)) })
+  }, [])
+
+  return { status, progress, speak, stop, prepare }
 }

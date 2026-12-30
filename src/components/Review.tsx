@@ -138,6 +138,10 @@ export function Review({ initialPgn, initialPly = 0 }: { initialPgn: string; ini
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [index, moves])
 
+  useEffect(() => {
+    if (auto && moves) voice.prepare(moves.slice(index, index + 3).map((m) => ({ text: m.text, voice: voiceId, speed: rate })))
+  }, [auto, index, moves, voiceId, rate, voice.status, voice.prepare])
+
   const followFens = useMemo(() => {
     if (!move) return []
     const fens = [move.fenAfter]
@@ -407,7 +411,7 @@ export function Review({ initialPgn, initialPly = 0 }: { initialPgn: string; ini
               {rate.toFixed(1)}x
             </label>
             {voice.status === 'ready' && <p className="text-xs text-[#81b64c]">Kokoro voice ready.</p>}
-            {voice.status === 'error' && <p className="text-xs text-[#ff6b6b]">Kokoro failed to load; using the browser voice.</p>}
+            {voice.status === 'error' && <p className="text-xs text-[#ff6b6b]">Using your device's built-in voice.</p>}
           </div>
         </details>
         {voice.status === 'loading' && (
@@ -420,8 +424,8 @@ export function Review({ initialPgn, initialPly = 0 }: { initialPgn: string; ini
         {!move && form}
       </div>
 
-      <div className="space-y-2 bg-[#21201d] p-3">
-        {move && graph}
+      <div className="sticky bottom-0 z-20 space-y-2 bg-[#21201d] p-3">
+        {move && <div className="hidden lg:block">{graph}</div>}
         <button className="btn btn-primary btn-big" disabled={index >= n} onClick={() => go(index + 1)}>
           {index === 0 ? 'Start Review' : index >= n ? 'End of game' : 'Next'}
         </button>

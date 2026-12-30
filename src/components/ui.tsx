@@ -39,7 +39,7 @@ export function Stage({ top, bottom, board, children }: { top: ReactNode; bottom
         <div className="flex gap-2">{board}</div>
         {bottom}
       </div>
-      <aside className="flex w-full max-w-xl shrink-0 flex-col overflow-hidden rounded-lg bg-[#262522] lg:h-[calc(100dvh-1.5rem)] lg:w-[400px]">{children}</aside>
+      <aside className="flex w-full max-w-xl shrink-0 flex-col rounded-lg lg:overflow-hidden bg-[#262522] lg:h-[calc(100dvh-1.5rem)] lg:w-[400px]">{children}</aside>
     </main>
   )
 }

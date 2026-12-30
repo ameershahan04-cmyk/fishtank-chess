@@ -39,6 +39,8 @@ export type Bot = {
   beat: string
   headliner?: boolean
   pick(ctx: BotContext): Promise<BotMove>
+  /** Thinks while the opponent is to move; returns the premove it locks in. */
+  ponder?(ctx: BotContext): Promise<string | undefined>
 }
 
 export const newBotState = (): BotState => ({ moves: 0, captures: 0, light: true })
@@ -132,20 +134,18 @@ async function trickyfish(c: BotContext): Promise<BotMove> {
 
 async function premovefish(c: BotContext): Promise<BotMove> {
   const queued = c.state.premove
-  let chosen: BotMove | null = null
-  if (queued && after(c.fen, queued)) chosen = { uci: queued, note: 'Premove fired instantly.' }
-  chosen ??= await best(c, queued ? 'Premove was illegal; playing normally.' : 'No premove queued.')
-  // Lock in the next premove, assuming the opponent finds the engine's top reply.
   c.state.premove = undefined
-  const pos = after(c.fen, chosen.uci)!
-  if (pos.isGameOver()) return chosen
-  const [line] = await c.engine.search(pos.fen(), { multipv: 10, movetime: MOVETIME })
-  let answer: string | undefined = line?.pv[1]
-  const predicted = line && after(pos.fen(), line.move)
-  if (!answer && predicted && !predicted.isGameOver())
-    answer = (await c.engine.search(predicted.fen(), { multipv: 10, movetime: 200 }))[0]?.move
-  c.state.premove = answer
-  return chosen
+  if (queued && after(c.fen, queued)) return { uci: queued, note: 'Premove fired instantly.' }
+  const lines = await c.engine.search(c.fen, { multipv: 10, movetime: 150 })
+  return { uci: lines[0].move, note: queued ? 'Premove was illegal; a quick move instead.' : 'No premove queued.', candidates: lines }
+}
+
+/** Runs on the opponent's time: assume they find the best move, and lock in the answer to it. */
+async function premoveAhead(c: BotContext) {
+  const [line] = await c.engine.search(c.fen, { multipv: 1, movetime: 150 })
+  const predicted = line && after(c.fen, line.move)
+  if (!predicted || predicted.isGameOver()) return
+  return line.pv[1] ?? (await c.engine.search(predicted.fen(), { multipv: 1, movetime: 100 }))[0]?.move
 }
 
 /** The best sacrifice here that Game Review would accept as Brilliant, checking every legal one. */
@@ -240,6 +240,7 @@ export const BOTS: Bot[] = [
     gimmick: 'Locks its move in before you move, expecting your best reply.',
     beat: 'Play a good move that is not the top one; its premove no longer fits.',
     pick: premovefish,
+    ponder: premoveAhead,
   },
   {
     id: 'brilliantfish', name: 'Brilliantfish', emoji: '💎', color: '#1baca6', category: 'tactical', level: 'Brutal', headliner: true,

@@ -86,4 +86,38 @@ assert.equal(answer(mate.fen, 'd8h4', 'b8', 'c6'), null)
 // Any mate counts, even if it is not the listed one.
 assert.equal(answer(mate.fen, 'b8c6', 'd8', 'h4'), 'd8h4')
 assert.deepEqual([4, 5, 12, 20, 30, 35, 40].map(stormBonus), [0, 3, 5, 7, 10, 0, 10])
+const { premoved, reachable } = await import('../src/lib/premove.ts')
+const start = new Chess().fen()
+const twice = premoved(start, [{ from: 'g1', to: 'f3' }, { from: 'f3', to: 'g5' }])
+assert.equal(new Chess(twice).get('g5')?.type, 'n')
+assert.ok(reachable(new Chess(), { from: 'b1', to: 'c3' }))
+assert.ok(!reachable(new Chess(), { from: 'a1', to: 'b3' }))
+assert.ok(reachable(new Chess(), { from: 'e2', to: 'd3' }), 'pawn captures can be premoved')
+assert.equal(new Chess(premoved('4k3/8/8/8/8/8/8/4K2R w K - 0 1', [{ from: 'e1', to: 'g1' }])).get('f1')?.type, 'r')
+// Every lesson move is legal, mates are mates, and the engine agrees each tactic is strong.
+const { LESSONS, DRILLS } = await import('../src/lib/lessons.ts')
+const teacher = new Engine(node)
+for (const lesson of LESSONS)
+  for (const step of lesson.steps) {
+    const chess = new Chess(step.fen)
+    for (const [i, moves] of step.line.entries()) {
+      for (const uci of moves) assert.ok(tryMove(new Chess(chess.fen()), uci), `${lesson.id}: illegal ${uci} in ${chess.fen()}`)
+      if (i % 2 === 0 && lesson.id !== 'pieces') {
+        const top = await teacher.search(chess.fen(), { multipv: 8, depth: 14 })
+        const found = top.find((l) => l.move === moves[0])
+        assert.ok(found && top[0].score - found.score <= 120, `${lesson.id}: ${moves[0]} is not good (${found?.score} vs ${top[0].move} ${top[0].score})`)
+      }
+      tryMove(chess, moves[0])
+    }
+    if (step.mate) assert.ok(chess.isCheckmate(), `${lesson.id}: not mate`)
+  }
+for (const drill of DRILLS) assert.ok((await teacher.search(drill.fen, { multipv: 1, depth: 14 }))[0].score > 300, drill.id)
+teacher.kill()
+// Premovefish plans a legal answer on the opponent's time, then fires it without searching.
+const planner = new Engine(node)
+const planned = await botById('premovefish').ponder!({ engine: planner, fen: new Chess().fen(), state: newBotState(), last: null, waitedMs: 0 })
+assert.match(planned!, /^[a-h][1-8][a-h][1-8]/)
+const unused = { search: () => assert.fail('a queued premove must not search') } as unknown as Engine
+assert.equal((await botMove(botById('premovefish'), { engine: unused, fen: new Chess().fen(), state: { ...newBotState(), premove: 'e2e4' }, last: null, waitedMs: 0 })).uci, 'e2e4')
+planner.kill()
 console.log('All checks passed.')

@@ -1,5 +1,6 @@
 import { Chess } from 'chess.js'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { usePremoves } from '../hooks/usePremoves.ts'
 import { api, readLines, signIn, signOut, token } from '../lib/lichess.ts'
 import { tryMove } from '../lib/chess.ts'
 import { play, playMove } from '../lib/sound.ts'
@@ -123,7 +124,10 @@ export function Lichess({ onLive, onReview }: Props) {
     const move = tryMove(new Chess(chess.fen()), uci) ?? tryMove(new Chess(chess.fen()), uci + 'q')
     // shortcut: always promotes to a queen; add a picker if underpromotion matters.
     if (move) void act(`move/${from}${to}${move.promotion ?? ''}`)
+    return !!move
   }
+  const premoves = usePremoves(chess.fen(), myTurn, onMove)
+  useEffect(() => premoves.clear(), [live?.id, active])
 
   function review() {
     const name = (p: Player) => p.name ?? `Stockfish level ${p.aiLevel}`
@@ -159,11 +163,12 @@ export function Lichess({ onLive, onReview }: Props) {
       bottom={bar(color)}
       board={
         <Board
-          fen={chess.fen()}
+          fen={premoves.shown}
           orientation={color === 'w' ? 'white' : 'black'}
-          squares={last ? { [last.from]: { background: 'rgba(255,255,51,0.5)' }, [last.to]: { background: 'rgba(255,255,51,0.5)' } } : {}}
-          movable={myTurn ? color : undefined}
-          onMove={onMove}
+          squares={last ? { [last.from]: { background: 'rgba(255,255,51,0.5)' }, [last.to]: { background: 'rgba(255,255,51,0.5)' }, ...premoves.squares } : premoves.squares}
+          movable={active ? color : undefined}
+          onMove={(from, to) => void (myTurn && !premoves.queue.length ? onMove(from, to) : premoves.add(from, to))}
+          onCancel={premoves.clear}
         />
       }
     >
@@ -198,6 +203,7 @@ export function Lichess({ onLive, onReview }: Props) {
         {active && (
           <>
             <p className="text-xs text-[#989795]">Engine help is against Lichess rules, so analysis is locked until this game ends.</p>
+            {premoves.queue.length > 0 && <button className="btn w-full !bg-[#eb6150] !text-white" onClick={premoves.clear}>Cancel premoves ({premoves.queue.length})</button>}
             {drawOffered && <p className="font-bold text-[#f7c631]">Your opponent offers a draw.</p>}
             <div className="grid grid-cols-2 gap-2">
               <button className="btn" onClick={() => void act('draw/yes')}>{drawOffered ? 'Accept draw' : 'Offer draw'}</button>

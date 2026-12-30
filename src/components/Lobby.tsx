@@ -129,7 +129,7 @@ export function Lobby({ onPlay, onArena }: Props) {
                         className={`flex flex-col items-center rounded-md border-2 p-1 text-[10px] leading-tight hover:bg-[#3c3a37] ${picked === b.id ? 'border-[#81b64c] bg-[#3c3a37] text-white' : 'border-transparent'}`}
                       >
                         <FishAvatar bot={b} size={52} />
-                        {b.name}
+                        {b.name}{localStorage.getItem(`beat-${b.id}`) && <span title="You have beaten this bot"> 👑</span>}
                       </button>
                     ))}
                   </div>
