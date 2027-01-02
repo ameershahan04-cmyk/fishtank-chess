@@ -122,3 +122,9 @@ const unused = { search: () => assert.fail('a queued premove must not search') }
 assert.equal((await botMove(botById('premovefish'), { engine: unused, fen: new Chess().fen(), state: { ...newBotState(), premove: 'e2e4' }, last: null, waitedMs: 0 })).uci, 'e2e4')
 planner.kill()
 console.log('All checks passed.')
+// RookSacFish only claims a sacrifice when the rook itself can be won.
+const rookEngine = new Engine(node)
+const quiet = await botById('rooksacfish').pick({ engine: rookEngine, fen: '4k3/8/2p5/3N4/8/8/8/R3K3 w - - 0 1', state: newBotState(), last: null, waitedMs: 0 })
+assert.notEqual(quiet.uci, 'a1a2', 'RookSacFish counted the hanging knight as a rook offer')
+rookEngine.kill()
+console.log('RookSacFish ok')

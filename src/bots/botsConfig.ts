@@ -1,8 +1,8 @@
 // Mechanics follow iwantcheckmate.com's shipped code where a bot exists there, otherwise his videos.
 import { Chess, type Move, type Square } from 'chess.js'
 import type { Engine, Line } from '../hooks/useStockfishWorker.ts'
-import { after, hanging, isSacrifice, material, tryMove, uciOf, VALUE } from '../lib/chess.ts'
-import { winPct } from '../lib/review.ts'
+import { after, exchange, hanging, isSacrifice, material, tryMove, uciOf, VALUE } from '../lib/chess.ts'
+import { classify, winPct } from '../lib/review.ts'
 import { findTrap } from '../lib/trap.ts'
 
 export type Category = 'tactical' | 'chaos' | 'eval'
@@ -148,15 +148,31 @@ async function premoveAhead(c: BotContext) {
   return line.pv[1] ?? (await c.engine.search(predicted.fen(), { multipv: 1, movetime: 100 }))[0]?.move
 }
 
-/** The best sacrifice here that Game Review would accept as Brilliant, checking every legal one. */
-async function soundSacrifice(c: BotContext, fen: string, bestScore: number) {
-  let found: { uci: string; score: number } | null = null
-  for (const m of new Chess(fen).moves({ verbose: true })) {
-    if (m.san.includes('#') || !isSacrifice(fen, uciOf(m))) continue
-    const [reply] = await c.engine.search(m.after, { multipv: 1, depth: 10 })
-    if (!reply) continue
-    const score = -reply.score
-    if (winPct(bestScore) - winPct(score) <= 2 && winPct(score) >= 45 && score > (found?.score ?? -Infinity)) found = { uci: uciOf(m), score }
+/**
+ * The best sacrifice here that Game Review would label Brilliant: same `classify` rule, and with
+ * `confirm` the same depth. Review gives nothing when another move already wins outright.
+ */
+async function soundSacrifice(c: BotContext, fen: string, confirm = true) {
+  const sacs = legal(fen).filter((m) => !m.san.includes('#') && isSacrifice(fen, uciOf(m)))
+  if (!sacs.length) return null
+  const depth = confirm ? 14 : 10
+  const [first, second] = await c.engine.search(fen, { multipv: 2, depth })
+  if (second && winPct(second.score) >= 92) return null
+  const gap = second ? winPct(first.score) - winPct(second.score) : 0
+  const judge = async (m: Move, d: number) => {
+    const [reply] = await c.engine.search(m.after, { multipv: 1, depth: d })
+    if (!reply) return null
+    const winAfter = winPct(-reply.score)
+    const loss = uciOf(m) === first.move ? 0 : Math.max(0, winPct(first.score) - winAfter)
+    const ok = classify({ ply: 99, loss, isBest: false, winAfter, gap, sacrifice: true, recapture: false, previousLoss: 0, missedMate: false }) === 'brilliant'
+    return ok ? winAfter : null
+  }
+  let found: { uci: string; win: number } | null = null
+  for (const m of sacs) {
+    // A quick screen first, so the deep search only runs on real candidates.
+    let win = await judge(m, 10)
+    if (win !== null && confirm) win = await judge(m, depth)
+    if (win !== null && win > (found?.win ?? 0)) found = { uci: uciOf(m), win }
   }
   return found
 }
@@ -165,22 +181,22 @@ async function brilliantfish(c: BotContext): Promise<BotMove> {
   const lines = await c.engine.search(c.fen, { multipv: 8, depth: 13 })
   // Mate comes first.
   if (lines[0].mate && lines[0].mate > 0) return { uci: lines[0].move, note: `Mate in ${lines[0].mate}.`, candidates: lines }
-  const now = await soundSacrifice(c, c.fen, lines[0].score)
+  const now = await soundSacrifice(c, c.fen)
   if (now) return { uci: now.uci, note: 'A sound sacrifice: !!', candidates: lines }
   // Nothing yet: among decent moves, take the one most likely to allow a sacrifice next turn,
-  // judged over the three replies the opponent is likeliest to choose.
+  // judged over the replies the opponent is likeliest to choose.
   let setup: { uci: string; chances: number } | null = null
   try {
-  for (const line of lines.filter((l) => winPct(lines[0].score) - winPct(l.score) <= 6).slice(0, 3)) {
-    const pos = after(c.fen, line.move)!
-    if (pos.isGameOver()) continue
-    let chances = 0
-    for (const [i, reply] of (await c.engine.search(pos.fen(), { multipv: 2, depth: 8 })).entries()) {
-      const next = after(pos.fen(), reply.move)!
-      if (await soundSacrifice(c, next.fen(), -reply.score)) chances += 2 - i
+    for (const line of lines.filter((l) => winPct(lines[0].score) - winPct(l.score) <= 6).slice(0, 3)) {
+      const pos = after(c.fen, line.move)!
+      if (pos.isGameOver()) continue
+      let chances = 0
+      for (const [i, reply] of (await c.engine.search(pos.fen(), { multipv: 2, depth: 8 })).entries()) {
+        const next = after(pos.fen(), reply.move)!
+        if (await soundSacrifice(c, next.fen(), false)) chances += 2 - i
+      }
+      if (chances > (setup?.chances ?? 0)) setup = { uci: line.move, chances }
     }
-    if (chances > (setup?.chances ?? 0)) setup = { uci: line.move, chances }
-  }
   } catch {
     setup = null
   }
@@ -383,7 +399,7 @@ export const BOTS: Bot[] = [
     pick: (c) =>
       bestWhere(
         c,
-        (m) => m.piece === 'r' && hanging(new Chess(m.after)) - VALUE[m.captured ?? 'k'] >= 3 && new Chess(m.after).attackers(m.to, m.color === 'w' ? 'b' : 'w').length > 0,
+        (m) => m.piece === 'r' && exchange(new Chess(m.after), m.to) - VALUE[m.captured ?? 'k'] >= 3,
         'Take my rook. Please.',
         'No rook to give away.',
       ),
